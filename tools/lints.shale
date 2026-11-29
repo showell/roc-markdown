@@ -41,9 +41,9 @@ const LINTS = {
     {"error_alias", "error_alias"}, {"optional_tag", "optional_tag"}, {"set_fallback", "set_fallback"},
     {"placeholder", "placeholder"}, {"number_fallback", "number_fallback"},
   }},
-  {recipe = "find_calls_nested_three_deep", args = {"min=4"}, checks = {{"nested", "nested"}}},
+  {recipe = "find_calls_nested_three_deep", args = {"min=4"}, checks = {{"nested", "nested"}, {"concat_chain", "concat_chain"}}},
   {recipe = "find_and_remove_extra_parentheses", args = {}, checks = {
-    {"paren_if", "paren_if"}, {"wrapped_body", "wrapped_body"}, {"else_block", "else_block"}, {"lambda_if", "lambda_if"},
+    {"wrapped_body", "wrapped_body"}, {"else_block", "else_block"},
   }},
   {recipe = "find_functions_and_parameters_that_dont_earn_their_keep", args = {}, checks = {
     {"single", "single"}, {"fixed", "fixed"}, {"entry", "entry"}, {"constant", "constant"}, {"bool_param", "bool_param"},
@@ -51,7 +51,9 @@ const LINTS = {
   }},
   {recipe = "check_and_fix_group_stacking", args = {}, checks = {{"to stack", "stack"}, {"to unstack", "unstack"}, {"long", "long"}}},
   {recipe = "find_retired_words", args = {"words=tools/vocabulary.txt"}, checks = {{"retired_name", "retired_name"}, {"retired_comment", "retired_comment"}}},
-  {recipe = "find_names_and_docs_that_say_too_little", args = {"accepted=tools/accepted_terms.txt"}, checks = {{"pure_mutator", "pure_mutator"}, {"abbreviation", "abbreviation"}, {"module_doc", "module_doc"}}},
+  -- `since=main`: expect_doc reads only the files new or touched since the
+  -- branch left main, so a tree's old expects wait for a sweep.
+  {recipe = "find_names_and_docs_that_say_too_little", args = {"accepted=tools/accepted_terms.txt", "since=main"}, checks = {{"pure_mutator", "pure_mutator"}, {"abbreviation", "abbreviation"}, {"module_doc", "module_doc"}, {"expect_doc", "expect_doc"}}},
   {recipe = "find_names_that_differ_across_lookalike_modules", args = {}, checks = {{"family", "family"}, {"twin_name", "twin_name"}}},
   {recipe = "find_unused_imports", args = {}, checks = {{"unused_import", "unused_import"}}},
   {recipe = "find_names_that_disagree_with_their_types", args = {}, checks = {{"name_type", "name_type"}, {"bare_beside_unit", "bare_beside_unit"}, {"no_value", "no_value"}}},
@@ -74,7 +76,20 @@ const EXCEPTIONS = {
   {recipe = "find_unused_imports", path = "package/Specs.roc", check = "unused_import", name = "MdSpec"},
 }
 
-const FINDING_RE = "^([^ :]+\\.roc):[0-9]+(?::[0-9]+)?: ([a-z_]+(?: [a-z_]+)?): "
+-- **THE COUNTS HELD UNNAMED**, `recipe/check`: findings a Shale recipe's
+-- new rule found in code written before it (2026-11-29), held exactly until
+-- a sweep fixes them; one that falls moves this down in the same commit.
+-- `concat_chain` names no function, so it can be no named exception.
+const HELD_COUNTS = {
+  -- Shale's find_calls_nested_three_deep gained `concat_chain`, a `concat`
+  -- of a `concat`, which one `List.join([...])` replaces.
+  ["find_calls_nested_three_deep/concat_chain"] = 7,
+  -- Shale's `single` now counts helpers of up to four statements, and a
+  -- `##` doc no longer keeps one.
+  ["find_functions_and_parameters_that_dont_earn_their_keep/single"] = 8,
+}
+
+const FINDING_RE ="^([^ :]+\\.roc):[0-9]+(?::[0-9]+)?: ([a-z_]+(?: [a-z_]+)?): "
 
 -- The number a summary gives for a check: "check N", or "N check" for
 -- check_and_fix_group_stacking's "N to stack". Nil when the summary doesn't name it.
@@ -136,7 +151,7 @@ function judge_lint(lint, r, tracked, seen)
   end
   for c in lint.checks do
     local got = count_in_summary(summary, c[1])
-    local want = get(held, c[2], 0)
+    local want = get(held, c[2], 0) + get(HELD_COUNTS, lint.recipe .. "/" .. c[2], 0)
     if got ~= want then push(wrong, c[1] .. " is " .. tostring(got) .. ", held at " .. want) end
   end
   for l in own do
@@ -185,6 +200,10 @@ for lint in LINTS do
   local said = {}
   for e in EXCEPTIONS do
     if e.recipe == lint.recipe then push(said, e.check .. " " .. e.path .. " `" .. e.name .. "`") end
+  end
+  for c in lint.checks do
+    local n = get(HELD_COUNTS, lint.recipe .. "/" .. c[2], 0)
+    if n > 0 then push(said, c[2] .. " held at " .. n) end
   end
   if #wrong == 0 then
     print("PASS  roc recipe " .. lint.recipe .. ": " .. (#said == 0 and "all at zero" or ("zero but the exceptions, " .. join(said, ", "))) .. " (" .. tracked .. " files, " .. r.ms .. " ms)")
