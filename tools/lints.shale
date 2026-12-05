@@ -2,8 +2,8 @@
 -- the recipes roc-apps' tools/quality.shale runs, with its settings,
 -- find_retired_words over tools/vocabulary.txt, find_names_and_docs_that_say_too_little with the
 -- project's own short terms in tools/accepted_terms.txt, and
--- check_modules_stay_under_500_lines (a module is at most 500 lines, tests included; a
--- `*Spec.roc` has no limit).
+-- check_modules_stay_under_500_lines (a module is at most 500 lines, its top-level
+-- expects not counted; a `*Spec.roc` has no limit).
 --
 -- **find_names_and_docs_that_say_too_little NEEDS SHALE'S `unclear-names` BRANCH UNTIL IT
 -- MERGES**: its stricter `abbreviation` (parameters, locals and short words)
